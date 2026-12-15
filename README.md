@@ -1,27 +1,40 @@
-# Weekly Influenza Admissions Ensemble
+# Weekly Influenza Forecast Ensemble
 
-`nkrishna-weekly` estimates how many people will be admitted to the hospital with confirmed influenza each week in the United States. It is an independent forecasting project by **Neal Krishna**, University of Connecticut School of Medicine, for the [2026–27 CDC FluSight collaboration](https://github.com/cdcepi/FluSight-forecast-hub).
+`nkrishna-weekly` is an independent forecasting project by **Neal Krishna**, University of Connecticut School of Medicine, for the [2026–27 CDC FluSight collaboration](https://github.com/cdcepi/FluSight-forecast-hub).
 
-## Reading a forecast
+The model estimates two measures of demand for care. A Wednesday forecast covers the week ending that Saturday and the following three weeks.
 
-Each Wednesday's forecast covers the week ending that Saturday and the next three weeks. The model estimates admissions separately for the United States, the 50 states, the District of Columbia and Puerto Rico.
+| Measure | What the forecast means | Planned coverage |
+|---|---|---|
+| Hospital admissions | Number of new admissions with laboratory-confirmed influenza during the week | United States, 50 states, District of Columbia and Puerto Rico |
+| Emergency department (ED) visits | Proportion of reported ED visits with a discharge diagnosis of influenza | United States, 50 states and District of Columbia, subject to data availability |
 
-Each location and week has 23 estimates, called quantiles. The median is the middle estimate. The interval from the 0.025 to the 0.975 quantile is intended to contain the reported count about 95% of the time across repeated forecasts. Actual coverage can differ, particularly near a peak or when hospitals revise recent reports. National quantiles are estimated separately and need not equal the sum of state quantiles.
+The ED measure is a fraction. A forecast of 0.03 means 3% of visits. The share can rise when the total number of visits falls, even if the number of influenza visits stays the same.
 
-## How the model works
+## Reading the uncertainty
 
-The model starts from public [CDC surveillance data distributed by FluSight](https://github.com/cdcepi/FluSight-forecast-hub/tree/main/target-data). The main series is weekly hospital admissions from the National Healthcare Safety Network. The proportion of emergency department visits with an influenza diagnosis from the National Syndromic Surveillance Program provides a second measure of recent activity where available.
+Each location, week and measure has 23 quantiles. The median is the model’s central estimate. The 0.025 and 0.975 quantiles form a 95% prediction interval. Across many forecasts, about 95% of reported values should fall in such intervals if the model is well calibrated. Coverage can differ near a peak, during holidays or when reports arrive late.
 
-1. **Account for delayed reports.** Compare earlier releases with updated counts available on the forecast date. Adjust the three most recent weeks, drawing more heavily on national patterns when local evidence is sparse.
-2. **Estimate several possible paths.** Quantile regression trees learn from changes across jurisdictions, including regional trends and holiday patterns. A regularized autoregression uses recent observations and calendar effects. A third model projects recent growth with diminishing influence over time.
-3. **Combine the estimates.** The weight on each component depends on how far ahead it predicts. The model widens the uncertainty intervals when components disagree about the median.
+Each interval describes one location and week. Adding state medians or interval endpoints generally gives a different answer from the national estimate. The files do not give the probability that several states will peak together.
 
-The forecasts describe individual locations and weeks. They cannot directly answer questions about the probability of simultaneous peaks in several states. They are research estimates for population-level forecasting. They do not provide individual medical advice.
+## How it works
 
-## Evaluation and attribution
+1. **Estimate recent reporting gaps.** Hospitals can update admissions after their first report. The model estimates revisions to the two latest weeks using previous releases and information about hospital participation and capacity. For ED visits, it treats zeros that CDC flags as unavailable as missing, screens prolonged runs of zeros and estimates some missing recent values. Delayed reports can lead to wider intervals.
+2. **Forecast each week.** Statistical models, regression trees and neural networks use recent changes, regional and national trends, historical seasonal patterns and the calendar. Some components learn from both measures. The model shares information across jurisdictions but does not use other teams’ forecasts as inputs.
+3. **Combine and check.** Weights vary by measure and forecast horizon. Disagreement between models affects interval width. A year-end adjustment uses historical outpatient volume and errors in retrospective forecasts for earlier seasons. The national admissions estimate combines a direct forecast with correlated draws from local forecasts. Its mean approximately matches the sum of local means.
 
-The [FluSight forecast archive](https://github.com/cdcepi/FluSight-forecast-hub/tree/main/model-output) is the record of accepted forecasts. The model's identifier is `nkrishna-weekly`. The [CDC forecast page](https://www.cdc.gov/flu-forecasting/data-vis/current-week.html) provides the agency's own presentation of influenza activity.
+The [hub’s validation rules](https://github.com/cdcepi/FluSight-forecast-hub/blob/main/hub-config/validations.yml) limit ED forecasts to 0.25. The model applies that limit to the 95th, 97.5th and 99th percentiles when necessary. An estimate above the limit at a lower percentile triggers review before release. Actual shares can exceed this reporting limit.
 
-Forecast outputs are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Please credit Neal Krishna and `nkrishna-weekly`, link to the forecast you used and indicate any changes. CDC is the source of the surveillance data. The school affiliation identifies the contributor. This project does not represent the views of the university or CDC.
+## Sources and limitations
 
-AI tools assisted with development and analysis. This repository documents the model and its limitations. Version 1.0 covers hospital admissions.
+CDC developed the surveillance data and makes them available free of charge. Use of the data and links to federal resources does not imply endorsement by CDC, ATSDR, HHS or the U.S. government.
+
+* **Weekly reports.** FluSight supplies [admissions and ED shares](https://github.com/cdcepi/FluSight-forecast-hub/tree/main/target-data) and [population estimates](https://github.com/cdcepi/FluSight-forecast-hub/blob/main/auxiliary-data/locations.csv). The model also uses [preliminary hospital reporting metrics](https://data.cdc.gov/d/mpgq-jmmr), [ED reporting status](https://data.cdc.gov/d/rdmq-nq56) when available and [releases archived by CMU Delphi](https://cmu-delphi.github.io/delphi-epidata/api/v5-signals/nhsn.html). Changes in which facilities report can distort recent trends.
+* **Historical visits.** The model uses an index described by [Ray and colleagues](https://pubmed.ncbi.nlm.nih.gov/39818098/). It multiplies the share of outpatient visits for influenza-like illness by the share of influenza tests that were positive. The inputs come from [CDC FluView](https://gis.cdc.gov/grasp/fluview/fluportaldashboard.html) and the [Flusion archive](https://github.com/reichlab/flusion).
+* **Geography and seasonality.** Geographic comparisons use [2010 Census population centers](https://www.census.gov/geographies/reference-files/time-series/geo/centers-population.html) and [NOAA’s 1981–2010 U.S. Climate Normals](https://doi.org/10.7289/V5PN93JP) (Arguez et al., NOAA National Centers for Environmental Information, [monthly temperature subset](https://www.ncei.noaa.gov/metadata/geoportal/rest/metadata/item/gov.noaa.ncdc%3AC00822/html), accessed December 14, 2026). The normals describe typical seasonal temperatures and contain no current weather observations.
+
+## Version and attribution
+
+Version 2.0 expands the initial admissions model to include ED visit shares, adds statistical and neural components and revises how late reports and holidays are handled. AI tools assisted with model development, programming and analysis. The [FluSight archive](https://github.com/cdcepi/FluSight-forecast-hub/tree/main/model-output) records the forecasts merged by the hub. CDC publishes its own [forecasts and evaluation](https://www.cdc.gov/flu-forecasting/).
+
+Forecast outputs are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Please credit Neal Krishna and `nkrishna-weekly`, link to the dated forecast and identify changes. The affiliation identifies the contributor. The estimates and interpretations are independent and do not represent the university, CDC or other data providers. These population forecasts do not provide individual medical advice.
